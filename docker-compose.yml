@@ -26,6 +26,40 @@ services:
       retries: 5
       start_period: 15s
 
+  # HTTP MCP server — same image, runs the Streamable HTTP MCP entry point.
+  # Shares the SQLite volume with the backend (WAL + busy_timeout handle the two
+  # processes). Exposes the same tools (search, print, import, settings).
+  mcp:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    command: ["node", "dist/mcp/httpServer.js"]
+    ports:
+      # Loopback only — host nginx proxies /mcp to this. MCP_TOKEN guards it.
+      - "127.0.0.1:${MCP_PORT:-3001}:${MCP_PORT:-3001}"
+    environment:
+      DB_PATH: /data/app.db
+      MCP_PORT:       ${MCP_PORT:-3001}
+      MCP_HOST:       0.0.0.0        # published port needs 0.0.0.0 inside the container
+      # Bearer token for the /mcp endpoint — REQUIRED once reachable publicly
+      MCP_TOKEN:      ${MCP_TOKEN:-}
+      # Same printer defaults as the backend (only used as first-run fallback;
+      # real values live in the shared DB via the Settings UI)
+      PRINT_MODE:     ${PRINT_MODE:-mock}
+      PRINTER_IP:     ${PRINTER_IP:-192.168.1.122}
+      PRINTER_PORT:   ${PRINTER_PORT:-9100}
+      PRINTER_MODEL:  ${PRINTER_MODEL:-PT-P750W}
+      LABEL_WIDTH_MM: ${LABEL_WIDTH_MM:-12}
+    volumes:
+      - wolftag-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:${MCP_PORT:-3001}/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
 volumes:
   wolftag-data:
     driver: local
